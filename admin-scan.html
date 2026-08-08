@@ -86,15 +86,39 @@
     color:var(--field-green-deep); padding:10px 18px; border-radius:999px; font-size:13px; font-weight:600;
     z-index:60; opacity:0; pointer-events:none; transition:opacity .25s; max-width:90vw; text-align:center;}
   .toast.show{opacity:1;}
+  .login-screen{position:absolute; inset:0; z-index:80; background:var(--field-green-deep);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px; gap:16px; text-align:center;}
+  .login-screen h1{font-size:19px; margin:0;}
+  .login-screen p{font-size:13.5px; color:var(--paper-dim); margin:0; max-width:300px; line-height:1.6;}
+  .login-form{width:100%; max-width:320px; display:flex; flex-direction:column; gap:10px; margin-top:6px;}
+  .login-form input{padding:13px 14px; border-radius:10px; background:rgba(244,240,230,0.06);
+    border:1px solid var(--line); color:var(--paper); font-size:15px;}
+  .error-text{color:#E8897F; font-size:13px; min-height:16px;}
+  .signout-btn{background:none; border:1px solid var(--line); color:var(--paper-dim); font-size:12px;
+    padding:6px 12px; border-radius:999px; cursor:pointer;}
 </style>
 </head>
 <body>
 
 <div class="screen">
 
+  <div class="login-screen" id="loginScreen">
+    <h1>ভোটার সহায়ক — অ্যাডমিন</h1>
+    <p>শুধু অনুমোদিত অ্যাডমিন লগইন করে ডেটা আপলোড করতে পারবে।</p>
+    <div class="login-form">
+      <input type="email" id="loginEmail" placeholder="ইমেইল" autocomplete="username">
+      <input type="password" id="loginPassword" placeholder="পাসওয়ার্ড" autocomplete="current-password">
+      <button class="primary-btn" id="loginBtn">লগইন করুন</button>
+      <div class="error-text" id="loginError"></div>
+    </div>
+  </div>
+
   <div class="topbar">
     <div class="brand"><span class="dot"></span> ভোটার সহায়ক · অ্যাডমিন</div>
-    <div class="counter" id="sessionCounter">এই সেশনে: ০</div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <div class="counter" id="sessionCounter">এই সেশনে: ০</div>
+      <button class="signout-btn" id="signoutBtn">লগআউট</button>
+    </div>
   </div>
 
   <div class="sex-toggle">
@@ -153,10 +177,36 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
 import { getFirestore, collection, doc, setDoc, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
 import { FIREBASE_CONFIG, VOTERS_COLLECTION, normalizeDob } from "./voter-shared.js";
 
 const firebaseApp = initializeApp(FIREBASE_CONFIG);
 const db = getFirestore(firebaseApp);
+const auth = getAuth(firebaseApp);
+
+const loginScreen = document.getElementById('loginScreen');
+const loginEmail = document.getElementById('loginEmail');
+const loginPassword = document.getElementById('loginPassword');
+const loginBtn = document.getElementById('loginBtn');
+const loginError = document.getElementById('loginError');
+const signoutBtn = document.getElementById('signoutBtn');
+
+loginBtn.addEventListener('click', async ()=>{
+  loginError.textContent = '';
+  loginBtn.disabled = true; loginBtn.textContent = 'লগইন হচ্ছে...';
+  try{
+    await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
+  }catch(err){
+    loginError.textContent = 'লগইন ব্যর্থ। ইমেইল/পাসওয়ার্ড চেক করুন।';
+  }finally{
+    loginBtn.disabled = false; loginBtn.textContent = 'লগইন করুন';
+  }
+});
+signoutBtn.addEventListener('click', ()=> signOut(auth));
+
+onAuthStateChanged(auth, (user)=>{
+  loginScreen.style.display = user ? 'none' : 'flex';
+});
 
 const sessionCounter = document.getElementById('sessionCounter');
 const sexMaleBtn = document.getElementById('sexMaleBtn');
