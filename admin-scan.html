@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ভোটার সহায়ক — অ্যাডমিন স্ক্যান</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --field-green:#0B2E23; --field-green-deep:#06201A;
+    --disc-red:#C8352E; --paper:#F4F0E6; --paper-dim:#C9C2AC;
+    --gold:#C9A24B; --ok:#3FAE7A; --line:rgba(244,240,230,0.14);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{margin:0; background:var(--field-green-deep); color:var(--paper);
+    font-family:'Noto Sans Bengali',sans-serif; height:100dvh; width:100vw; overflow:hidden;}
+  button{font-family:inherit;}
+  :focus-visible{outline:2px solid var(--gold); outline-offset:2px;}
+  .screen{position:relative; height:100dvh; width:100vw; overflow:hidden;}
+
+  .topbar{position:absolute; top:0; left:0; right:0; z-index:30;
+    padding:max(14px,env(safe-area-inset-top)) 18px 14px;
+    display:flex; align-items:center; justify-content:space-between;
+    background:linear-gradient(to bottom, rgba(6,32,26,0.9), transparent);}
+  .brand{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--paper-dim);}
+  .brand .dot{width:7px; height:7px; border-radius:50%; background:var(--disc-red);}
+  .counter{font-size:11px; font-family:'JetBrains Mono',monospace; color:var(--gold);}
+
+  .sex-toggle{position:absolute; top:64px; left:18px; right:18px; z-index:30;
+    display:flex; gap:8px;}
+  .sex-btn{flex:1; padding:10px; border-radius:10px; border:1px solid var(--line);
+    background:rgba(6,32,26,0.7); color:var(--paper-dim); font-size:13px; cursor:pointer;}
+  .sex-btn.active{background:var(--disc-red); color:var(--paper); border-color:var(--disc-red); font-weight:600;}
+
+  .cam-view{position:absolute; inset:0; background:#000;}
+  video{width:100%; height:100%; object-fit:cover; display:block;}
+  canvas.hidden-canvas{display:none;}
+
+  .hint-text{position:absolute; z-index:12; left:16px; right:16px; bottom:120px;
+    text-align:center; font-size:13px; color:var(--paper); text-shadow:0 1px 4px rgba(0,0,0,0.7);
+    background:rgba(6,20,16,0.5); padding:10px 14px; border-radius:10px; border:1px solid var(--line);}
+
+  .bottom-controls{position:absolute; left:0; right:0; bottom:0; z-index:30;
+    padding:22px 24px max(26px, env(safe-area-inset-bottom));
+    display:flex; align-items:center; justify-content:center; gap:28px;
+    background:linear-gradient(to top, rgba(6,32,26,0.9), transparent);}
+  .shutter{width:74px; height:74px; border-radius:50%; background:var(--paper);
+    border:4px solid rgba(244,240,230,0.35); display:flex; align-items:center; justify-content:center; cursor:pointer;}
+  .shutter:active{transform:scale(0.94);}
+  .shutter-inner{width:58px; height:58px; border-radius:50%; background:var(--disc-red); transition:transform .15s;}
+  .shutter[style*="pointer-events: none"] .shutter-inner{animation:pulse 0.7s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;}}
+  .side-btn{width:44px; height:44px; border-radius:50%; background:rgba(244,240,230,0.1);
+    border:1px solid var(--line); color:var(--paper); display:flex; align-items:center; justify-content:center; cursor:pointer;}
+
+  .permission-gate{position:absolute; inset:0; z-index:40; background:var(--field-green-deep);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px; text-align:center; gap:16px;}
+  .permission-gate h1{font-size:18px; margin:0;}
+  .permission-gate p{font-size:13.5px; color:var(--paper-dim); margin:0; max-width:320px; line-height:1.6;}
+  .primary-btn{background:var(--disc-red); color:var(--paper); border:none; padding:14px 28px;
+    border-radius:999px; font-size:15px; font-weight:600; cursor:pointer;}
+  .error-text{color:#E8897F; font-size:13px;}
+
+  .review-panel{position:absolute; inset:0; z-index:50; background:var(--field-green-deep);
+    display:flex; flex-direction:column; transform:translateY(100%); transition:transform .3s cubic-bezier(.2,.8,.2,1);}
+  .review-panel.open{transform:translateY(0);}
+  .review-head{padding:max(16px,env(safe-area-inset-top)) 18px 12px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line);}
+  .review-head h2{font-size:15px; margin:0;}
+  .close-btn{width:34px; height:34px; border-radius:50%; border:1px solid var(--line); background:transparent; color:var(--paper); cursor:pointer; font-size:17px;}
+  .review-body{flex:1; overflow-y:auto; padding:14px 16px 110px;}
+
+  .ocr-progress{display:flex; align-items:center; gap:12px; padding:16px; border-radius:12px;
+    background:rgba(244,240,230,0.05); border:1px solid var(--line); margin-bottom:16px;}
+  .spinner{width:20px; height:20px; border-radius:50%; border:2.5px solid rgba(244,240,230,0.2);
+    border-top-color:var(--gold); animation:spin 0.8s linear infinite; flex-shrink:0;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .ocr-progress-text{font-size:12.5px; color:var(--paper-dim); font-family:'JetBrains Mono',monospace;}
+
+  .record-card{background:rgba(244,240,230,0.05); border:1px solid var(--line); border-radius:12px;
+    padding:14px; margin-bottom:12px; position:relative;}
+  .record-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;}
+  .record-head .rn{font-size:12px; font-family:'JetBrains Mono',monospace; color:var(--gold);}
+  .del-btn{background:none; border:none; color:#E8897F; font-size:18px; cursor:pointer; padding:2px 8px;}
+  .fg{margin-bottom:8px;}
+  .fg label{display:block; font-size:10.5px; letter-spacing:0.06em; text-transform:uppercase;
+    color:var(--paper-dim); margin-bottom:4px; font-family:'JetBrains Mono',monospace;}
+  .fg input, .fg select{width:100%; padding:10px 12px; border-radius:8px; background:rgba(244,240,230,0.06);
+    border:1px solid var(--line); color:var(--paper); font-size:14px; font-family:'JetBrains Mono',monospace;}
+  .fg select{font-family:'Noto Sans Bengali',sans-serif;}
+  .row2{display:flex; gap:8px;}
+  .row2 .fg{flex:1;}
+
+  .add-record-btn{width:100%; padding:12px; border-radius:10px; border:1px dashed var(--line);
+    background:transparent; color:var(--paper-dim); font-size:13px; cursor:pointer; margin-bottom:14px;}
+
+  .raw-toggle{font-size:12px; color:var(--paper-dim); background:none; border:none; text-decoration:underline; cursor:pointer; padding:4px 0;}
+  .raw-text{font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--paper-dim); background:rgba(0,0,0,0.25);
+    padding:10px; border-radius:8px; margin-top:6px; white-space:pre-wrap; word-break:break-word; max-height:140px; overflow-y:auto; border:1px solid var(--line);}
+
+  .review-footer{position:absolute; left:0; right:0; bottom:0; padding:14px 16px max(16px, env(safe-area-inset-bottom));
+    background:linear-gradient(to top, var(--field-green-deep) 65%, transparent); display:flex; gap:10px;}
+  .btn-secondary{flex:0 0 auto; padding:13px 16px; border-radius:12px; background:transparent;
+    border:1px solid var(--line); color:var(--paper-dim); font-size:13px; cursor:pointer;}
+  .btn-confirm{flex:1; padding:13px 16px; border-radius:12px; background:var(--ok); border:none;
+    color:#08281B; font-size:14.5px; font-weight:700; cursor:pointer;}
+  .btn-confirm:disabled{opacity:0.4;}
+
+  .toast{position:absolute; left:50%; bottom:110px; transform:translateX(-50%); background:var(--paper);
+    color:var(--field-green-deep); padding:10px 18px; border-radius:999px; font-size:13px; font-weight:600;
+    z-index:60; opacity:0; pointer-events:none; transition:opacity .25s;}
+  .toast.show{opacity:1;}
+  .flash-overlay{position:absolute; inset:0; z-index:70; background:#fff; opacity:0; pointer-events:none;}
+  .flash-overlay.flash-active{animation:flash-fade 0.22s ease-out;}
+  @keyframes flash-fade{0%{opacity:0.85;}100%{opacity:0;}}
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <div class="cam-view"><video id="video" autoplay playsinline muted></video></div>
+
+  <div class="topbar">
+    <div class="brand"><span class="dot"></span> ভোটার সহায়ক · অ্যাডমিন</div>
+    <div class="counter" id="sessionCounter">এই সেশনে: ০</div>
+  </div>
+
+  <div class="sex-toggle">
+    <button class="sex-btn active" id="sexMaleBtn" data-sex="male">পুরুষ সেকশন</button>
+    <button class="sex-btn" id="sexFemaleBtn" data-sex="female">নারী সেকশন</button>
+  </div>
+
+  <div class="hint-text">একবারে একটা কলাম/সারি ফ্রেমে রেখে স্পষ্ট আলোতে ছবি তুলুন — এতে টেক্সট রিডিং অর্ডার ভালো থাকবে</div>
+
+  <div class="bottom-controls">
+    <button class="side-btn" id="switchCamBtn" aria-label="ক্যামেরা পরিবর্তন">⟳</button>
+    <button class="shutter" id="shutterBtn" aria-label="ছবি তুলুন"><div class="shutter-inner"></div></button>
+    <button class="side-btn" id="galleryBtn" aria-label="গ্যালারি থেকে আপলোড">🖼️</button>
+  </div>
+  <input type="file" id="galleryInput" accept="image/*" style="display:none;">
+
+  <div class="permission-gate" id="permGate">
+    <h1>ক্যামেরা অ্যাক্সেস দরকার</h1>
+    <p>ভোটার লিস্টের পেজ স্ক্যান করার জন্য ক্যামেরা পারমিশন প্রয়োজন। ছবি ফোনেই প্রসেস হয়।</p>
+    <button class="primary-btn" id="requestPermBtn">ক্যামেরা চালু করুন</button>
+    <div class="error-text" id="permError"></div>
+  </div>
+
+  <div class="review-panel" id="reviewPanel">
+    <div class="review-head">
+      <h2>স্ক্যান করা এন্ট্রি যাচাই করুন</h2>
+      <button class="close-btn" id="closeReviewBtn">×</button>
+    </div>
+    <div class="review-body">
+      <div class="ocr-progress" id="ocrProgress">
+        <div class="spinner"></div>
+        <div class="ocr-progress-text" id="ocrProgressText">প্রসেসিং শুরু হচ্ছে...</div>
+      </div>
+      <div id="recordsWrap" style="display:none;">
+        <div id="recordsList"></div>
+        <button class="add-record-btn" id="addRecordBtn">+ নতুন এন্ট্রি যোগ করুন</button>
+        <button class="raw-toggle" id="rawToggle">রঃ OCR টেক্সট দেখুন</button>
+        <div class="raw-text" id="rawText" style="display:none;"></div>
+      </div>
+    </div>
+    <div class="review-footer">
+      <button class="btn-secondary" id="retakeBtn">আবার তুলুন</button>
+      <button class="btn-confirm" id="saveBtn" disabled>Firebase-এ সংরক্ষণ করুন</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="flash-overlay" id="flashOverlay"></div>
+</div>
+
+<canvas class="hidden-canvas" id="processCanvas"></canvas>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, addDoc, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { FIREBASE_CONFIG, VOTERS_COLLECTION, bnToEnDigits, normalizeDob } from "./voter-shared.js";
+
+const firebaseApp = initializeApp(FIREBASE_CONFIG);
+const db = getFirestore(firebaseApp);
+
+const video = document.getElementById('video');
+const permGate = document.getElementById('permGate');
+const permError = document.getElementById('permError');
+const requestPermBtn = document.getElementById('requestPermBtn');
+const shutterBtn = document.getElementById('shutterBtn');
+const switchCamBtn = document.getElementById('switchCamBtn');
+const reviewPanel = document.getElementById('reviewPanel');
+const closeReviewBtn = document.getElementById('closeReviewBtn');
+const retakeBtn = document.getElementById('retakeBtn');
+const saveBtn = document.getElementById('saveBtn');
+const ocrProgress = document.getElementById('ocrProgress');
+const ocrProgressText = document.getElementById('ocrProgressText');
+const recordsWrap = document.getElementById('recordsWrap');
+const recordsList = document.getElementById('recordsList');
+const addRecordBtn = document.getElementById('addRecordBtn');
+const rawToggle = document.getElementById('rawToggle');
+const rawText = document.getElementById('rawText');
+const toast = document.getElementById('toast');
+const flashOverlay = document.getElementById('flashOverlay');
+const processCanvas = document.getElementById('processCanvas');
+const sessionCounter = document.getElementById('sessionCounter');
+const sexMaleBtn = document.getElementById('sexMaleBtn');
+const sexFemaleBtn = document.getElementById('sexFemaleBtn');
+
+let currentStream = null;
+let facingMode = 'environment';
+let currentSex = 'male';
+let sessionSaved = 0;
+let records = [];
+
+function showToast(msg){
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(()=> toast.classList.remove('show'), 2200);
+}
+
+sexMaleBtn.addEventListener('click', ()=>{ currentSex='male'; sexMaleBtn.classList.add('active'); sexFemaleBtn.classList.remove('active'); });
+sexFemaleBtn.addEventListener('click', ()=>{ currentSex='female'; sexFemaleBtn.classList.add('active'); sexMaleBtn.classList.remove('active'); });
+
+// ---------- Camera ----------
+async function startCamera(){
+  stopCamera();
+  permError.textContent = '';
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video:{ facingMode:{ideal:facingMode}, width:{ideal:1920}, height:{ideal:1080} }, audio:false
+    });
+    currentStream = stream;
+    video.srcObject = stream;
+    permGate.style.display = 'none';
+  }catch(err){
+    permGate.style.display = 'flex';
+    permError.textContent = err.name === 'NotAllowedError' ? 'পারমিশন দেওয়া হয়নি। ব্রাউজার সেটিংস থেকে অনুমতি দিন।'
+      : err.name === 'NotFoundError' ? 'কোনো ক্যামেরা পাওয়া যায়নি।' : 'ক্যামেরা চালু করা যায়নি: ' + err.message;
+  }
+}
+function stopCamera(){
+  if(currentStream){ currentStream.getTracks().forEach(t=>t.stop()); currentStream=null; }
+}
+requestPermBtn.addEventListener('click', startCamera);
+switchCamBtn.addEventListener('click', ()=>{ facingMode = facingMode==='environment'?'user':'environment'; startCamera(); });
+startCamera();
+
+function enhanceForOCR(ctx, w, h){
+  const imgData = ctx.getImageData(0,0,w,h);
+  const d = imgData.data;
+  let min=255, max=0;
+  for(let i=0;i<d.length;i+=4){
+    const g = 0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+    d[i]=d[i+1]=d[i+2]=g;
+    if(g<min) min=g; if(g>max) max=g;
+  }
+  const range = Math.max(max-min,1);
+  for(let i=0;i<d.length;i+=4){
+    const s = ((d[i]-min)/range)*255;
+    d[i]=d[i+1]=d[i+2]=s;
+  }
+  ctx.putImageData(imgData,0,0);
+}
+
+let isCapturing = false;
+shutterBtn.addEventListener('click', ()=>{
+  if(isCapturing) return;
+  isCapturing = true;
+  shutterBtn.style.opacity='0.5'; shutterBtn.style.pointerEvents='none';
+  galleryBtn.style.opacity='0.5'; galleryBtn.style.pointerEvents='none';
+  flashOverlay.classList.add('flash-active');
+  setTimeout(()=> flashOverlay.classList.remove('flash-active'), 220);
+  openReview();
+  setTimeout(captureAndRunOCR, 60);
+});
+
+function openReview(){
+  reviewPanel.classList.add('open');
+  recordsWrap.style.display='none';
+  ocrProgress.style.display='flex';
+  saveBtn.disabled = true;
+  rawText.style.display='none'; rawText.textContent='';
+  recordsList.innerHTML=''; records=[];
+}
+function closeReview(){ reviewPanel.classList.remove('open'); }
+closeReviewBtn.addEventListener('click', closeReview);
+retakeBtn.addEventListener('click', ()=>{
+  closeReview();
+  isCapturing=false; resetCaptureButtons();
+});
+rawToggle.addEventListener('click', ()=>{
+  rawText.style.display = rawText.style.display==='none' ? 'block' : 'none';
+});
+
+// শেয়ার্ড পাইপলাইন: video ফ্রেম বা গ্যালারি থেকে বাছাই করা ছবি — দুটোই এই
+// একই ফাংশন দিয়ে canvas-এ আঁকা, enhance করা এবং OCR-এ পাঠানো হয়।
+function drawSourceAndRunOCR(sourceEl, sw, sh){
+  if(!sw || !sh){
+    closeReview(); isCapturing=false;
+    resetCaptureButtons();
+    showToast('ছবি লোড করা যায়নি, আবার চেষ্টা করো');
+    return;
+  }
+  const TARGET_W = 1600;
+  const scale = Math.min(2, Math.max(1, TARGET_W/sw));
+  processCanvas.width = Math.round(sw*scale);
+  processCanvas.height = Math.round(sh*scale);
+  const ctx = processCanvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(sourceEl, 0,0, processCanvas.width, processCanvas.height);
+  enhanceForOCR(ctx, processCanvas.width, processCanvas.height);
+
+  runOCR(processCanvas).finally(()=>{
+    isCapturing=false;
+    resetCaptureButtons();
+  });
+}
+function resetCaptureButtons(){
+  shutterBtn.style.opacity='1'; shutterBtn.style.pointerEvents='auto';
+  galleryBtn.style.opacity='1'; galleryBtn.style.pointerEvents='auto';
+}
+
+function captureAndRunOCR(){
+  drawSourceAndRunOCR(video, video.videoWidth, video.videoHeight);
+}
+
+// ---------- গ্যালারি থেকে ছবি আপলোড ----------
+const galleryBtn = document.getElementById('galleryBtn');
+const galleryInput = document.getElementById('galleryInput');
+galleryBtn.addEventListener('click', ()=>{
+  if(isCapturing) return;
+  galleryInput.value = '';
+  galleryInput.click();
+});
+galleryInput.addEventListener('change', ()=>{
+  const file = galleryInput.files && galleryInput.files[0];
+  if(!file) return;
+  if(isCapturing) return;
+  isCapturing = true;
+  shutterBtn.style.opacity='0.5'; shutterBtn.style.pointerEvents='none';
+  galleryBtn.style.opacity='0.5'; galleryBtn.style.pointerEvents='none';
+  openReview();
+
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = ()=>{
+    drawSourceAndRunOCR(img, img.naturalWidth, img.naturalHeight);
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = ()=>{
+    URL.revokeObjectURL(url);
+    closeReview(); isCapturing=false;
+    resetCaptureButtons();
+    showToast('ছবিটা পড়া যায়নি, অন্য ছবি চেষ্টা করো');
+  };
+  img.src = url;
+});
+
+// ---------- OCR ----------
+let ocrInstance = null;
+let ocrReady = initOCR();
+async function initOCR(){
+  ocrProgressText.textContent = 'মডেল ডাউনলোড হচ্ছে (প্রথমবার একটু সময় লাগবে)...';
+  const { PaddleOcrService } = await import('https://esm.sh/ppu-paddle-ocr/web');
+  ocrInstance = new PaddleOcrService();
+  await ocrInstance.initialize();
+  return ocrInstance;
+}
+
+async function runOCR(canvasEl){
+  ocrProgressText.textContent = 'টেক্সট শনাক্ত করা হচ্ছে...';
+  try{
+    const ocr = await ocrReady;
+    const result = await ocr.recognize(canvasEl);
+    const text = (result && result.text) || '';
+    rawText.textContent = text.trim() || '(কোনো টেক্সট পাওয়া যায়নি)';
+    records = parseVoterListText(text);
+    renderRecords();
+    ocrProgress.style.display='none';
+    recordsWrap.style.display='block';
+  }catch(err){
+    console.error('OCR error:', err);
+    ocrProgress.style.display='none';
+    recordsWrap.style.display='block';
+    records = [];
+    renderRecords();
+    rawText.style.display='block';
+    rawText.textContent = 'OCR ERROR:\n' + (err && err.message ? err.message : String(err));
+    showToast('OCR ব্যর্থ — নিচে raw error দেখো, ম্যানুয়ালি এন্ট্রি যোগ করতে পারো');
+  }
+}
+
+// ---------- Parsing: multi-record voter-list text ----------
+function parseVoterListText(rawTextValue){
+  const text = rawTextValue.replace(/[ \t]+/g,' ');
+  // Split into blocks at each serial-number marker like "০০০১." or "0001."
+  const blocks = text.split(/(?=[০-৯0-9]{3,5}\s*\.\s*(?:নাম|Name))/g).map(b=>b.trim()).filter(Boolean);
+
+  const out = [];
+  for(const block of blocks){
+    const serialM = block.match(/^([০-৯0-9]{2,5})\s*\./);
+    // stop the name at the next known label (not just at a newline/digit) —
+    // OCR output often has no real line breaks, so "নাম: X ভোটার নং:..." would
+    // otherwise swallow "ভোটার নং:" into the name itself.
+    const nameM = block.match(/নাম\s*[:ঃ]\s*([^\n]+?)(?=ভোটার|পিতা|মাতা|পেশা|ঠিকানা|জন্ম|$)/);
+    const nidM = block.match(/ভোটার\s*ন[ংো][:ঃ]?\s*([০-৯0-9\s]{6,25})/) || block.match(/N.?D\s*N[oa][.:\s]*([০-৯0-9\s]{6,25})/i);
+    const fatherM = block.match(/পিতা\s*[:ঃ]\s*([^\n]+?)(?=মাতা|পেশা|ঠিকানা|জন্ম|$)/);
+    const motherM = block.match(/মাতা\s*[:ঃ]\s*([^\n]+?)(?=পেশা|ঠিকানা|জন্ম|$)/);
+    const occM = block.match(/পেশা\s*[:ঃ]\s*([^,\n]+?)(?=,|জন্ম|ঠিকানা|$)/);
+    const dobM = block.match(/জন্ম\s*তারিখ\s*[:ঃ]\s*([০-৯0-9\/]{6,14})/);
+    const addrM = block.match(/ঠিকানা\s*[:ঃ]\s*([^\n]+?)(?=$|[০-৯0-9]{3,5}\s*\.\s*(?:নাম|Name))/);
+
+    if(!nameM && !nidM) continue; // skip junk fragments
+
+    const nidRaw = nidM ? bnToEnDigits(nidM[1]).replace(/\D/g,'') : '';
+    out.push({
+      serial: serialM ? bnToEnDigits(serialM[1]) : '',
+      name: nameM ? nameM[1].trim() : '',
+      nid_number: nidRaw,
+      father_name: fatherM ? fatherM[1].trim() : '',
+      mother_name: motherM ? motherM[1].trim() : '',
+      occupation: occM ? occM[1].trim() : '',
+      dob_raw: dobM ? dobM[1].trim() : '',
+      address: addrM ? addrM[1].trim() : '',
+      sex: currentSex
+    });
+  }
+  return out;
+}
+
+function renderRecords(){
+  recordsList.innerHTML = '';
+  records.forEach((rec, idx)=>{
+    const card = document.createElement('div');
+    card.className = 'record-card';
+    card.innerHTML = `
+      <div class="record-head">
+        <span class="rn">এন্ট্রি #${idx+1}</span>
+        <button class="del-btn" data-idx="${idx}">×</button>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>ক্রমিক নং</label><input data-f="serial" data-idx="${idx}" value="${escapeHtml(rec.serial)}"></div>
+        <div class="fg"><label>লিঙ্গ</label>
+          <select data-f="sex" data-idx="${idx}">
+            <option value="male" ${rec.sex==='male'?'selected':''}>পুরুষ</option>
+            <option value="female" ${rec.sex==='female'?'selected':''}>নারী</option>
+          </select>
+        </div>
+      </div>
+      <div class="fg"><label>নাম</label><input data-f="name" data-idx="${idx}" value="${escapeHtml(rec.name)}"></div>
+      <div class="fg"><label>NID / ভোটার নং</label><input data-f="nid_number" data-idx="${idx}" inputmode="numeric" value="${escapeHtml(rec.nid_number)}"></div>
+      <div class="row2">
+        <div class="fg"><label>পিতা</label><input data-f="father_name" data-idx="${idx}" value="${escapeHtml(rec.father_name)}"></div>
+        <div class="fg"><label>মাতা</label><input data-f="mother_name" data-idx="${idx}" value="${escapeHtml(rec.mother_name)}"></div>
+      </div>
+      <div class="row2">
+        <div class="fg"><label>পেশা</label><input data-f="occupation" data-idx="${idx}" value="${escapeHtml(rec.occupation)}"></div>
+        <div class="fg"><label>জন্ম তারিখ (DD/MM/YYYY)</label><input data-f="dob_raw" data-idx="${idx}" value="${escapeHtml(rec.dob_raw)}"></div>
+      </div>
+      <div class="fg"><label>ঠিকানা</label><input data-f="address" data-idx="${idx}" value="${escapeHtml(rec.address)}"></div>
+    `;
+    recordsList.appendChild(card);
+  });
+
+  recordsList.querySelectorAll('input,select').forEach(el=>{
+    el.addEventListener('input', onFieldChange);
+    el.addEventListener('change', onFieldChange);
+  });
+  recordsList.querySelectorAll('.del-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      records.splice(Number(btn.dataset.idx),1);
+      renderRecords();
+    });
+  });
+  saveBtn.disabled = records.length === 0;
+}
+
+function onFieldChange(e){
+  const idx = Number(e.target.dataset.idx);
+  const f = e.target.dataset.f;
+  records[idx][f] = e.target.value;
+}
+
+function escapeHtml(s){
+  return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+addRecordBtn.addEventListener('click', ()=>{
+  records.push({ serial:'', name:'', nid_number:'', father_name:'', mother_name:'', occupation:'', dob_raw:'', address:'', sex: currentSex });
+  renderRecords();
+});
+
+// ---------- Save to Firebase ----------
+saveBtn.addEventListener('click', async ()=>{
+  const valid = records.filter(r => r.name.trim() && r.nid_number.trim().length >= 8);
+  if(valid.length === 0){
+    showToast('অন্তত নাম ও NID নম্বর থাকা এন্ট্রি লাগবে');
+    return;
+  }
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'সংরক্ষণ হচ্ছে...';
+  try{
+    for(const rec of valid){
+      const data = {
+        serial: rec.serial.trim(),
+        name: rec.name.trim(),
+        nid_number: rec.nid_number.trim(),
+        father_name: rec.father_name.trim(),
+        mother_name: rec.mother_name.trim(),
+        occupation: rec.occupation.trim(),
+        dob: normalizeDob(rec.dob_raw) || rec.dob_raw.trim(),
+        address: rec.address.trim(),
+        sex: rec.sex,
+        updated_at: new Date().toISOString()
+      };
+      // doc ID = NID number -> re-scanning/correcting the same person just
+      // overwrites instead of creating duplicates
+      await setDoc(doc(db, VOTERS_COLLECTION, rec.nid_number.trim()), data, { merge:true });
+    }
+    sessionSaved += valid.length;
+    sessionCounter.textContent = `এই সেশনে: ${sessionSaved}`;
+    showToast(`${valid.length} জনের তথ্য সংরক্ষিত হয়েছে ✓`);
+    closeReview();
+    isCapturing=false; shutterBtn.style.opacity='1'; shutterBtn.style.pointerEvents='auto';
+
+    try{
+      const snap = await getCountFromServer(collection(db, VOTERS_COLLECTION));
+      sessionCounter.textContent = `এই সেশনে: ${sessionSaved} · মোট: ${snap.data().count}`;
+    }catch(_){}
+  }catch(err){
+    console.error(err);
+    showToast('সংরক্ষণ ব্যর্থ: ' + err.message);
+  }finally{
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Firebase-এ সংরক্ষণ করুন';
+  }
+});
+
+window.addEventListener('beforeunload', stopCamera);
+</script>
+</body>
+</html>
