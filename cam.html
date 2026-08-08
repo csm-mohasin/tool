@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>5-Field Auto Crop Web Camera</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      background: #121212;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 10px;
+    }
+
+    h2 {
+      font-size: 18px;
+      margin-bottom: 10px;
+      color: #00ff66;
+    }
+
+    .camera-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+    }
+
+    video {
+      width: 100%;
+      display: block;
+    }
+
+    /* Auto Crop Frame Overlay */
+    .crop-frame {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 90%;
+      height: 40%; /* ৫টি ফিল্ডের আনুমানিক উচ্চতা */
+      border: 3px solid #00ff66;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      transition: height 0.1s ease;
+    }
+
+    .frame-tag {
+      position: absolute;
+      top: -24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #00ff66;
+      color: #000;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 2px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 480px;
+      margin-top: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .slider-container {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #1e1e1e;
+      padding: 10px 15px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .slider-container input {
+      width: 60%;
+      accent-color: #00ff66;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      padding: 14px;
+      font-size: 16px;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn-switch {
+      background: #333;
+      color: #fff;
+      flex: 1;
+    }
+
+    .btn-capture {
+      background: #00ff66;
+      color: #000;
+      flex: 2;
+    }
+
+    .btn-capture:active {
+      transform: scale(0.98);
+    }
+
+    canvas {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>Auto-Crop Document Camera</h2>
+
+  <div class="camera-wrapper">
+    <video id="webcam" autoplay playsinline></video>
+    <div class="crop-frame" id="crop-frame">
+      <span class="frame-tag">৫টি লাইন মিলিয়ে নিন</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="slider-container">
+      <label for="height-slider">ফ্রেমের সাইজ (Height):</label>
+      <input type="range" id="height-slider" min="20" max="80" value="40">
+    </div>
+
+    <div class="btn-group">
+      <button class="btn-switch" id="switch-btn">ক্যামেরা চেঞ্জ</button>
+      <button class="btn-capture" id="capture-btn">ছবি তুলুন (Auto Crop)</button>
+    </div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const video = document.getElementById('webcam');
+    const cropFrame = document.getElementById('crop-frame');
+    const captureBtn = document.getElementById('capture-btn');
+    const switchBtn = document.getElementById('switch-btn');
+    const heightSlider = document.getElementById('height-slider');
+    const canvas = document.getElementById('canvas');
+
+    let currentFacingMode = 'environment'; // পেছনের ক্যামেরা
+    let currentStream = null;
+
+    // ক্যামেরা চালু করার ফাংশন
+    async function startCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: currentFacingMode,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
+        });
+        video.srcObject = currentStream;
+      } catch (err) {
+        alert('ক্যামেরা চালু করা যাচ্ছে না: ' + err.message);
+      }
+    }
+
+    // ফ্রেমের উচ্চতা অ্যাডজাস্ট করার স্লাইডার
+    heightSlider.addEventListener('input', (e) => {
+      cropFrame.style.height = e.target.value + '%';
+    });
+
+    // ফ্রন্ট এবং ব্যাক ক্যামেরা পরিবর্তন
+    switchBtn.addEventListener('click', () => {
+      currentFacingMode = (currentFacingMode === 'environment') ? 'user' : 'environment';
+      startCamera();
+    });
+
+    // ফটো ক্যাপচার এবং অটো-ক্রপ লজিক
+    captureBtn.addEventListener('click', () => {
+      if (!video.videoWidth) return;
+
+      // ভিডিও ও ফ্রেমের রিয়েল পজিশন ও সাইজ বের করা
+      const videoRect = video.getBoundingClientRect();
+      const frameRect = cropFrame.getBoundingClientRect();
+
+      // স্ক্রিন সাইজ থেকে অরিজিনাল ভিডিও রেজুলেশনের স্কেল
+      const scaleX = video.videoWidth / videoRect.width;
+      const scaleY = video.videoHeight / videoRect.height;
+
+      // ক্যানভাসে শুধু ফ্রেমের ভেতরের অংশের স্থানাঙ্ক হিসাব
+      const cropX = (frameRect.left - videoRect.left) * scaleX;
+      const cropY = (frameRect.top - videoRect.top) * scaleY;
+      const cropWidth = frameRect.width * scaleX;
+      const cropHeight = frameRect.height * scaleY;
+
+      // ক্যানভাসের আকার ফ্রেমের মাপে সেট করা
+      canvas.width = cropWidth;
+      canvas.height = cropHeight;
+
+      const ctx = canvas.getContext('2d');
+
+      // শুধুমাত্র ফ্রেমের এলাকাটুকু ক্যানভাসে আঁকা
+      ctx.drawImage(
+        video,
+        cropX, cropY, cropWidth, cropHeight, // উন-ক্রপড সোর্স ফ্রেম
+        0, 0, cropWidth, cropHeight          // ক্যানভাসে আউটপুট
+      );
+
+      // অটো-ডাউনলোড লিংক জেনারেট
+      const imageData = canvas.toDataURL('image/jpeg', 0.95);
+      const downloadLink = document.createElement('a');
+      const timestamp = new Date().getTime();
+      
+      downloadLink.href = imageData;
+      downloadLink.download = `crop_5fields_${timestamp}.jpg`;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      document.body.removeChild(downloadLink);
+    });
+
+    // শুরুতে ক্যামেরা চালু করা
+    startCamera();
+  </script>
+</body>
+</html>
