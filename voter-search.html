@@ -79,6 +79,16 @@
   @keyframes spin{to{transform:rotate(360deg);}}
 
   .empty-hint{color:var(--paper-dim); font-size:13.5px; text-align:center; padding:24px 10px;}
+
+  /* ---------- Backup tab ---------- */
+  .backup-info{font-size:13px; color:var(--paper-dim); line-height:1.7; margin-bottom:14px;}
+  .backup-btn-row{display:flex; gap:8px; margin-bottom:12px;}
+  .backup-btn-row .primary-btn{flex:1; padding:12px 10px; font-size:13.5px;}
+  .btn-secondary{background:transparent; border:1px solid var(--line); color:var(--paper-dim);
+    padding:12px 14px; border-radius:999px; font-size:13.5px; cursor:pointer; flex:1;}
+  .backup-output{width:100%; min-height:220px; padding:12px; border-radius:10px; background:rgba(244,240,230,0.06);
+    border:1px solid var(--line); color:var(--paper); font-size:11.5px; font-family:'JetBrains Mono',monospace;
+    resize:vertical; white-space:pre; overflow:auto;}
 </style>
 </head>
 <body>
@@ -105,6 +115,7 @@
     <button class="tab-btn active" data-tab="nameTab">নাম দিয়ে</button>
     <button class="tab-btn" data-tab="nidTab">NID স্ক্যান</button>
     <button class="tab-btn" data-tab="yearTab">জন্ম সাল দিয়ে</button>
+    <button class="tab-btn" data-tab="backupTab">ব্যাকআপ</button>
   </div>
 
   <div class="tab-panel active" id="nameTab">
@@ -130,6 +141,22 @@
     <select class="search-input" id="yearSelect"><option value="">জন্ম সাল বেছে নিন</option></select>
     <input class="search-input" id="yearNameFilter" placeholder="নাম দিয়ে আরও ছোট করুন (ঐচ্ছিক)" style="display:none;">
     <div id="yearResults"></div>
+  </div>
+
+  <div class="tab-panel" id="backupTab">
+    <div class="backup-info">
+      এখান থেকে ডেটাবেজের সব ভোটারের তথ্য <b>ঠিক অ্যাডমিন পেজে পেস্ট করার JSON ফরম্যাটে</b> বের করা যাবে —
+      এটা কপি/ডাউনলোড করে রাখলে ভবিষ্যতে দরকার হলে অ্যাডমিন পেজেই আবার পেস্ট করে রিস্টোর করা যাবে।
+    </div>
+    <div class="backup-btn-row">
+      <button class="primary-btn" id="buildBackupBtn">JSON বানাও</button>
+    </div>
+    <div class="status-line" id="backupStatus"></div>
+    <textarea class="backup-output" id="backupOutput" readonly placeholder="উপরের বাটনে চাপলে এখানে JSON দেখাবে..."></textarea>
+    <div class="backup-btn-row" style="margin-top:12px;">
+      <button class="btn-secondary" id="copyBackupBtn">কপি করো</button>
+      <button class="btn-secondary" id="downloadBackupBtn">ডাউনলোড করো</button>
+    </div>
   </div>
 
 </div>
@@ -269,6 +296,73 @@ function runYearSearch(){
   }
   matches.slice(0,80).forEach(v => results.appendChild(renderResultCard(v,false)));
 }
+
+// ---------- Backup (admin JSON format export) ----------
+const buildBackupBtn = document.getElementById('buildBackupBtn');
+const copyBackupBtn = document.getElementById('copyBackupBtn');
+const downloadBackupBtn = document.getElementById('downloadBackupBtn');
+const backupOutput = document.getElementById('backupOutput');
+const backupStatus = document.getElementById('backupStatus');
+
+// অ্যাডমিন পেজ ঠিক এই কী-গুলো (একই নামে) আশা করে যখন JSON পেস্ট করা হয়,
+// তাই এখানেও সেই একই শেপে সাজানো হচ্ছে — dob আগে থেকেই YYYY-MM-DD ফরম্যাটে
+// সেভ থাকে, normalizeDob() সেটাকে না বদলিয়ে যেমন আছে তেমনই রেখে দেয়,
+// ফলে রিস্টোরের সময়ও এটা ঠিকঠাক কাজ করবে।
+function buildBackupRecords(){
+  return allVoters.map(v => ({
+    serial: v.serial || '',
+    name: v.name || '',
+    nid_number: v.nid_number || '',
+    father_name: v.father_name || '',
+    mother_name: v.mother_name || '',
+    occupation: v.occupation || '',
+    dob: v.dob || '',
+    address: v.address || '',
+    sex: v.sex || ''
+  }));
+}
+
+buildBackupBtn.addEventListener('click', async ()=>{
+  if(!voterDataLoaded){
+    backupStatus.textContent = 'ডেটা এখনো লোড হয়নি, একটু অপেক্ষা করো...';
+    return;
+  }
+  if(allVoters.length === 0){
+    backupStatus.textContent = 'ডেটাবেজে কোনো ভোটার পাওয়া যায়নি';
+    backupOutput.value = '';
+    return;
+  }
+  const json = JSON.stringify(buildBackupRecords(), null, 2);
+  backupOutput.value = json;
+  backupStatus.textContent = `মোট ${allVoters.length} জনের তথ্য প্রস্তুত ✓`;
+});
+
+copyBackupBtn.addEventListener('click', async ()=>{
+  if(!backupOutput.value){ backupStatus.textContent = 'আগে "JSON বানাও" চাপো'; return; }
+  try{
+    await navigator.clipboard.writeText(backupOutput.value);
+    backupStatus.textContent = 'ক্লিপবোর্ডে কপি হয়েছে ✓';
+  }catch(err){
+    backupOutput.select();
+    document.execCommand('copy');
+    backupStatus.textContent = 'কপি হয়েছে ✓';
+  }
+});
+
+downloadBackupBtn.addEventListener('click', ()=>{
+  if(!backupOutput.value){ backupStatus.textContent = 'আগে "JSON বানাও" চাপো'; return; }
+  const blob = new Blob([backupOutput.value], { type:'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+  a.href = url;
+  a.download = `voter-backup-${ts}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  backupStatus.textContent = 'ডাউনলোড শুরু হয়েছে ✓';
+});
 
 // ---------- NID scan search ----------
 const scanVideo = document.getElementById('scanVideo');
